@@ -1,4 +1,4 @@
-name: build sakura
+name: Visual Studioの確認
 
 # Controls when the action will run. Triggers the workflow on push or pull request
 # events but only for the master branch
@@ -26,9 +26,7 @@ env:
   CI_BUILD_NUMBER: ${{ github.run_number }}
   CI_BUILD_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
   GITHUB_COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
-  VCPKG_BINARY_SOURCES: clear;nuget,https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json,read
-  VCPKG_NUGET_FEED: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
-  VCPKG_NUGET_OWNER: ${{ github.repository_owner }}
+  VCPKG_BINARY_SOURCES: clear
   VCPKG_ROOT: ${{ github.workspace }}\tools\vcpkg
 
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
@@ -69,93 +67,6 @@ jobs:
 
       - name: Check encoding
         run: checkEncoding.bat
-
-  build-vcpkg:
-    name: Build vcpkg
-    runs-on: *windows_runner
-    needs: check-encoding
-
-    env:
-      VCPKG_BINARY_SOURCES: clear;nuget,https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json,readwrite
-
-    permissions:
-      contents: read
-      packages: write
-
-    strategy:
-      matrix:
-        triplet:
-          - x64-windows-static
-          - x86-windows-static
-
-    steps:
-    ## see https://github.com/actions/checkout
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        fetch-depth: 1  # 過去の履歴は含めず取得
-        submodules: true
-
-    ## see https://github.com/microsoft/setup-msbuild
-    - name: Add msbuild to PATH
-      uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
-
-    - name: Set up Python
-      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-      with:
-        python-version: ${{ vars.PYTHON_VERSION || '3.14.3' }}
-
-    - name: Install the latest version of uv
-      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      with:
-        activate-environment: true
-
-    - run: uv pip install --require-hashes --no-build --no-deps -r requirements.txt
-
-    - name: Bootstrap vcpkg
-      run: |
-        if (-not (Test-Path ".\bootstrap-vcpkg.bat" -PathType Leaf)) {
-            throw ".\bootstrap-vcpkg.bat not found."
-        }
-
-        & .\bootstrap-vcpkg.bat -disableMetrics
-
-        if ($LASTEXITCODE -ne 0) {
-            throw "Failed to bootstrap vcpkg (exit code: $LASTEXITCODE)."
-        }
-      working-directory: ${{ env.VCPKG_ROOT }}
-
-    - name: Configure GitHub Packages for vcpkg
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        $vcpkg = "$env:VCPKG_ROOT\vcpkg.exe"
-        $nuget = & $vcpkg fetch nuget
-
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $nuget -PathType Leaf)) {
-            throw "Failed to obtain nuget.exe."
-        }
-
-        & $nuget sources remove `
-            -Name GitHubPackages `
-            -NonInteractive 2>$null
-
-        & $nuget sources add `
-            -Name GitHubPackages `
-            -Source "$env:VCPKG_NUGET_FEED" `
-            -UserName "$env:VCPKG_NUGET_OWNER" `
-            -Password "$env:GITHUB_TOKEN" `
-            -StorePasswordInClearText `
-            -NonInteractive
-
-        if ($LASTEXITCODE -ne 0) {
-            throw "Failed to add the GitHub Packages NuGet source."
-        }
-
-    - name: vcpkg install (${{ matrix.triplet }})
-      run: |
-        & "${{ env.VCPKG_ROOT }}\vcpkg.exe" install `
-          --triplet "${{ matrix.triplet }}" `
-          --clean-after-build
 
   build-chm:
     name: Build CHM
@@ -216,50 +127,14 @@ jobs:
           help/**/Compile.log
         if-no-files-found: error
 
-  build-bmp-tools:
-    name: Build BmpTools
-    runs-on: *windows_runner
-    needs: check-encoding
-
-    permissions:
-      contents: read
-
-    strategy:
-      matrix:
-        config:
-          - Debug
-          - Release
-
-    steps:
-    ## see https://github.com/actions/checkout
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        fetch-depth: 1  # 過去の履歴は含めず取得
-        submodules: true
-
-    ## see https://github.com/microsoft/setup-msbuild
-    - name: Add msbuild to PATH
-      uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
-
-    - name: Bootstrap vcpkg
-      run: .\bootstrap-vcpkg.bat -disableMetrics
-      working-directory: ${{ env.VCPKG_ROOT }}
-      shell: cmd
-
-    # Toolbar Bitmap Split/Mux
-    - name: Build Bitmap Split/Mux
-      run: build-bmp-tools.bat ${{ matrix.config }}
-      shell: cmd
-
   build:
     # The type of runner that the job will run on
     name: MSBuild
     runs-on: *windows_runner
-    needs: [build-vcpkg, build-chm]
+    needs: [build-chm]
 
     permissions:
       contents: read
-      packages: read
 
     strategy:
       matrix:
@@ -408,33 +283,6 @@ jobs:
             throw "Failed to bootstrap vcpkg (exit code: $LASTEXITCODE)."
         }
       working-directory: ${{ env.VCPKG_ROOT }}
-
-    - name: Configure GitHub Packages for vcpkg
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        $vcpkg = "$env:VCPKG_ROOT\vcpkg.exe"
-        $nuget = & $vcpkg fetch nuget
-
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $nuget)) {
-            throw "Failed to obtain nuget.exe."
-        }
-
-        & $nuget sources remove `
-            -Name GitHubPackages `
-            -NonInteractive 2>$null
-
-        & $nuget sources add `
-            -Name GitHubPackages `
-            -Source "$env:VCPKG_NUGET_FEED" `
-            -UserName "$env:VCPKG_NUGET_OWNER" `
-            -Password "$env:GITHUB_TOKEN" `
-            -StorePasswordInClearText `
-            -NonInteractive
-
-        if ($LASTEXITCODE -ne 0) {
-            throw "Failed to add the GitHub Packages NuGet source."
-        }
 
     - name: Build with Build-Wrapper
       if: ${{ matrix.platform == 'x64' && matrix.config == 'Debug' }}
