@@ -899,6 +899,23 @@ TEST(CCommandLine, QuotedOptionWithMissingEndQuote)
 }
 
 /*!
+ * @brief オプションの仕様
+ * @remark オプションの大文字小文字は区別しない
+ */
+TEST(CCommandLine, OptionIgnoresCase)
+{
+	CCommandLine cCommandLine;
+	cCommandLine.ParseCommandLine(L"-r -group=1 -Code:4 \"-prof=Lab\" -nowin", false);
+	EXPECT_TRUE(cCommandLine.IsViewMode());
+	EXPECT_TRUE(cCommandLine.IsNoWindow());
+	EXPECT_EQ(1, cCommandLine.GetGroupId());
+	EXPECT_EQ(CODE_UTF8, cCommandLine.GetDocCode());
+
+	// 引数はそのまま受け取る
+	EXPECT_STREQ(L"Lab", cCommandLine.GetProfileName());
+}
+
+/*!
  * @brief 引数付きパラメータの仕様
  * @remark '='または':'に続けて指定する
  */

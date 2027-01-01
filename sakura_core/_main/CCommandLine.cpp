@@ -317,14 +317,16 @@ int CCommandLine::CheckOptionArg(
 		defs,
 		[str, unquoted, &arg] (const auto& def)
 	{
+		// オプション文字列の大文字小文字は区別しない
+		const auto pos = def.opt.length();
+		if (!cxx::iequals(str.substr(0, pos), def.opt)) return false;
+
 		// 値なしオプションは先頭一致してたら有効
-		if (def.vt == VT_EMPTY) return str.starts_with(def.opt);
+		if (def.vt == VT_EMPTY) return true;
 
 		// 値ありオプションで、値がないっぽいものは無効
-		const auto pos = def.opt.length();
 		if (str.length() < pos + 1 ||
-			L'=' != str[pos] && L':' != str[pos] ||
-			!str.starts_with(def.opt)) return false;
+			L'=' != str[pos] && L':' != str[pos]) return false;
 
 		// 値部分を切り出す作業変数
 		auto work = str.substr(pos + 1);
